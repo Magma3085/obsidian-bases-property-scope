@@ -58,6 +58,10 @@ pnpm build
 
 `pnpm build` produces `main.js` in the plugin root. See [docs/TESTING.md](docs/TESTING.md) for the manual copy-vault check.
 
+### Release attestations
+
+Release assets are built and attested by [.github/workflows/attest-release.yml](.github/workflows/attest-release.yml). Run the **Attest release assets** workflow with the release tag (for example `0.1.0`); it rebuilds the plugin, creates GitHub artifact attestations for `main.js`, `styles.css` and `manifest.json`, and uploads the attested assets to the matching release.
+
 ### License
 
 MIT © 2026 Magma3085
