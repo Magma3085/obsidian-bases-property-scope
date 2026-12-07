@@ -7,7 +7,14 @@ import {
   stripPropertyPrefix,
 } from "./scope";
 import { BasesPropertyScopeSettingTab } from "./settings";
-import type { BaseConfig, BasesControllerLike, PluginSettings } from "./types";
+import type {
+  BaseConfig,
+  BasesControllerLike,
+  BasesViewLike,
+  MetadataTypeManagerLike,
+  PluginSettings,
+  PropertyMap,
+} from "./types";
 
 const DEFAULT_SETTINGS: PluginSettings = {
   enabled: true,
@@ -19,12 +26,16 @@ const DEFAULT_SETTINGS: PluginSettings = {
 const MENU_GRACE_MS = 1000;
 const TARGET_VIEW_TTL_MS = 15000;
 
+function isBaseConfig(value: unknown): value is BaseConfig {
+  return typeof value === "object" && value !== null;
+}
+
 export default class BasesPropertyScopePlugin extends Plugin {
   settings: PluginSettings = { ...DEFAULT_SETTINGS };
 
-  private metadataManager: any = null;
-  private originalGetAllProperties: ((...args: any[]) => any) | null = null;
-  private wrappedGetAllProperties: ((...args: any[]) => any) | null = null;
+  private metadataManager: MetadataTypeManagerLike | null = null;
+  private originalGetAllProperties: (() => PropertyMap) | null = null;
+  private wrappedGetAllProperties: ((this: MetadataTypeManagerLike) => PropertyMap) | null = null;
   private unloaded = false;
 
   private activeBasePath: string | null = null;
@@ -35,7 +46,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
 
   private menuActiveUntil = 0;
   private bypassUntil = 0;
-  private targetedBasesView: any = null;
+  private targetedBasesView: BasesViewLike | null = null;
   private targetedViewUntil = 0;
   private folderPropertyCache = new Map<string, Set<string>>();
   private baseConfigCache = new Map<string, BaseConfig>();
@@ -82,9 +93,9 @@ export default class BasesPropertyScopePlugin extends Plugin {
     this.registerEvent(this.app.vault.on("delete", clearCaches));
     this.registerEvent(this.app.vault.on("rename", clearCaches));
 
-    this.registerDomEvent(document, "pointerdown", this.handlePointerDown, true);
-    this.registerDomEvent(document, "click", this.handleClick, true);
-    this.registerDomEvent(document, "keydown", this.handleKeyDown, true);
+    this.registerDomEvent(activeDocument, "pointerdown", this.handlePointerDown, true);
+    this.registerDomEvent(activeDocument, "click", this.handleClick, true);
+    this.registerDomEvent(activeDocument, "keydown", this.handleKeyDown, true);
 
     const onReady = (): void => {
       this.installHook();
@@ -132,14 +143,19 @@ export default class BasesPropertyScopePlugin extends Plugin {
     }, 0);
   };
 
-  private getActiveBasesView(): any | null {
-    const leaf = this.app.workspace.getMostRecentLeaf?.() ?? this.app.workspace.activeLeaf;
-    const view = leaf?.view as any;
+  private getMetadataTypeManager(): MetadataTypeManagerLike | null {
+    const app = this.app as unknown as { metadataTypeManager?: MetadataTypeManagerLike };
+    return app.metadataTypeManager ?? null;
+  }
+
+  private getActiveBasesView(): BasesViewLike | null {
+    const leaf = this.app.workspace.getMostRecentLeaf();
+    const view = leaf?.view as unknown as BasesViewLike | null;
     if (!view || typeof view.getViewType !== "function") return null;
     return view.getViewType() === "bases" ? view : null;
   }
 
-  private getBasesViewForScope(): any | null {
+  private getBasesViewForScope(): BasesViewLike | null {
     const target = this.targetedBasesView;
     if (target && Date.now() < this.targetedViewUntil && target.containerEl?.isConnected !== false) {
       return target;
@@ -147,11 +163,10 @@ export default class BasesPropertyScopePlugin extends Plugin {
     return this.getActiveBasesView();
   }
 
-  private findBasesViewForElement(target: Element): any | null {
-    const leaves = this.app.workspace.getLeavesOfType?.("bases") ?? [];
-    for (const leaf of leaves) {
-      const view = leaf.view as any;
-      if (view?.containerEl?.contains(target)) return view;
+  private findBasesViewForElement(target: Element): BasesViewLike | null {
+    for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
+      const view = leaf.view as unknown as BasesViewLike;
+      if (view.containerEl?.contains(target)) return view;
     }
     return null;
   }
@@ -166,10 +181,10 @@ export default class BasesPropertyScopePlugin extends Plugin {
       return;
     }
 
-    const controller = view.controller as BasesControllerLike | undefined;
+    const controller = view.controller;
     this.activeController = controller ?? null;
-    if (controller?.query && typeof controller.query === "object") {
-      this.activeBaseConfig = controller.query as unknown as BaseConfig;
+    if (controller?.query) {
+      this.activeBaseConfig = controller.query;
     }
 
     const controllerFile = controller?.currentFile;
@@ -184,8 +199,8 @@ export default class BasesPropertyScopePlugin extends Plugin {
     try {
       const source = await this.app.vault.cachedRead(file);
       if (generation !== this.refreshGeneration) return;
-      const config = parseYaml(source);
-      this.activeBaseConfig = config && typeof config === "object" ? (config as BaseConfig) : null;
+      const config = parseYaml(source) as unknown;
+      this.activeBaseConfig = isBaseConfig(config) ? config : null;
       if (this.activeBaseConfig) {
         this.baseConfigCache.set(file.path, this.activeBaseConfig);
       }
@@ -198,18 +213,16 @@ export default class BasesPropertyScopePlugin extends Plugin {
   private installHook(): void {
     if (this.originalGetAllProperties) return;
 
-    const manager = (this.app as any).metadataTypeManager;
-    if (!manager || typeof manager.getAllProperties !== "function") {
+    const manager = this.getMetadataTypeManager();
+    if (!manager) {
       console.warn("[bases-property-scope] metadataTypeManager.getAllProperties is unavailable");
       return;
     }
 
-    const original = manager.getAllProperties as (...args: any[]) => any;
-    const plugin = this;
-    const wrapped = function (this: any, ...args: any[]): any {
-      if (plugin.unloaded) return original.apply(this, args);
-      const result = original.apply(this, args);
-      return plugin.filterAllProperties(result);
+    const original = manager.getAllProperties.bind(manager) as () => PropertyMap;
+    const wrapped = (): PropertyMap => {
+      if (this.unloaded) return original();
+      return this.filterAllProperties(original());
     };
 
     this.metadataManager = manager;
@@ -250,7 +263,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
     this.wrappedGetAllProperties = null;
   }
 
-  private filterAllProperties(allProperties: Record<string, unknown>): Record<string, unknown> {
+  private filterAllProperties(allProperties: PropertyMap): PropertyMap {
     if (!this.settings.enabled) return allProperties;
     if (!allProperties || typeof allProperties !== "object") return allProperties;
     if (Date.now() < this.bypassUntil) return allProperties;
@@ -265,20 +278,20 @@ export default class BasesPropertyScopePlugin extends Plugin {
     if (!this.getBasesViewForScope()) return false;
     if (Date.now() < this.menuActiveUntil) return true;
 
-    if (document.querySelector(".filter-property-select.has-focus")) return true;
+    if (activeDocument.querySelector(".filter-property-select.has-focus")) return true;
 
-    const openPropertiesMenu = document.querySelector(".bases-toolbar-properties-menu.bases-toolbar-menu") as
-      | HTMLElement
-      | null;
-    if (openPropertiesMenu && (openPropertiesMenu as any).isShown?.()) return true;
+    const openPropertiesMenu = activeDocument.querySelector<HTMLElement & { isShown?: () => boolean }>(
+      ".bases-toolbar-properties-menu.bases-toolbar-menu",
+    );
+    if (openPropertiesMenu?.isShown?.()) return true;
 
-    const propertyMenu = document.querySelector(".bases-toolbar-properties-menu");
+    const propertyMenu = activeDocument.querySelector(".bases-toolbar-properties-menu");
     if (!propertyMenu) return false;
     if (propertyMenu.classList.contains("has-active-menu")) return true;
     if (propertyMenu.querySelector(".bases-toolbar-menu-container, .bases-toolbar-menu")) return true;
 
-    const active = document.activeElement;
-    return active instanceof HTMLElement && active.closest(".bases-toolbar-properties-menu") !== null;
+    const active = activeDocument.activeElement;
+    return active !== null && active.closest(".bases-toolbar-properties-menu") !== null;
   }
 
   private getConfigForController(controller: BasesControllerLike | null): BaseConfig | null {
@@ -288,8 +301,8 @@ export default class BasesPropertyScopePlugin extends Plugin {
       if (cached) return cached;
     }
 
-    if (controller?.query && typeof controller.query === "object") {
-      const query = controller.query as unknown as BaseConfig;
+    if (controller?.query) {
+      const query = controller.query;
       if (query.filters !== undefined || query.views !== undefined || query.properties !== undefined) {
         return query;
       }
@@ -313,7 +326,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
     };
 
     const view = this.getBasesViewForScope();
-    const controller = (view?.controller ?? this.activeController) as BasesControllerLike | null;
+    const controller = view?.controller ?? this.activeController;
     const config = this.getConfigForController(controller);
 
     if (controller) {
@@ -368,7 +381,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
 
     const names = new Set<string>();
     const root = this.app.vault.getAbstractFileByPath(folder);
-    const visit = (node: any): void => {
+    const visit = (node: unknown): void => {
       if (node instanceof TFile) {
         if (node.extension === "md") {
           const cache = this.app.metadataCache.getFileCache(node);

@@ -121,13 +121,14 @@ export function collectFrontmatterKeys(frontmatter: Record<string, unknown> | nu
  * Keys and values are compared case-insensitively, matching Obsidian's
  * property-name semantics.
  */
-export function filterPropertyMap(
-  allProperties: Record<string, unknown>,
+export function filterPropertyMap<T>(
+  allProperties: Record<string, T>,
   allowed: Set<string>,
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
+): Record<string, T> {
+  const result: Record<string, T> = {};
   for (const [key, value] of Object.entries(allProperties)) {
-    const name = String((value as { name?: unknown } | null)?.name ?? key).toLowerCase();
+    const rawName = (value as { name?: unknown } | null)?.name;
+    const name = typeof rawName === "string" ? rawName.toLowerCase() : key.toLowerCase();
     if (allowed.has(key.toLowerCase()) || allowed.has(name)) {
       result[key] = value;
     }

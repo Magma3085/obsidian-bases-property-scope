@@ -108,10 +108,10 @@ function collectFrontmatterKeys(frontmatter) {
   return Object.keys(frontmatter).filter((key) => !IGNORED_FRONTMATTER_KEYS.has(key.toLowerCase()));
 }
 function filterPropertyMap(allProperties, allowed) {
-  var _a;
   const result = {};
   for (const [key, value] of Object.entries(allProperties)) {
-    const name = String((_a = value == null ? void 0 : value.name) != null ? _a : key).toLowerCase();
+    const rawName = value == null ? void 0 : value.name;
+    const name = typeof rawName === "string" ? rawName.toLowerCase() : key.toLowerCase();
     if (allowed.has(key.toLowerCase()) || allowed.has(name)) {
       result[key] = value;
     }
@@ -126,10 +126,64 @@ var BasesPropertyScopeSettingTab = class extends import_obsidian.PluginSettingTa
     super(app, plugin);
     this.scopedPlugin = plugin;
   }
+  getSettingDefinitions() {
+    return [
+      {
+        name: "Enable scoped property picker",
+        desc: "When disabled, Obsidian's original vault-wide property list is used.",
+        control: { type: "toggle", key: "enabled", defaultValue: true }
+      },
+      {
+        name: "Use folder fallback",
+        desc: "Also include properties from notes inside folders referenced by file.inFolder(...). This keeps properties available when the current view is filtered to a small result set.",
+        control: { type: "toggle", key: "folderFallback", defaultValue: true }
+      },
+      {
+        name: "Shift-click for all properties",
+        desc: "Hold Shift while opening a Bases property menu to temporarily show the full vault-wide list.",
+        control: { type: "toggle", key: "shiftBypass", defaultValue: true }
+      },
+      {
+        name: "Excluded properties",
+        desc: "Comma-separated property names that should never appear in the scoped menus. Example: tags, aliases",
+        control: { type: "text", key: "excludedProperties", defaultValue: "" }
+      }
+    ];
+  }
+  getControlValue(key) {
+    if (key === "excludedProperties") {
+      return this.scopedPlugin.settings.excludedProperties.join(", ");
+    }
+    return this.scopedPlugin.settings[key];
+  }
+  async setControlValue(key, value) {
+    switch (key) {
+      case "enabled":
+        if (typeof value === "boolean") this.scopedPlugin.settings.enabled = value;
+        break;
+      case "folderFallback":
+        if (typeof value === "boolean") this.scopedPlugin.settings.folderFallback = value;
+        break;
+      case "shiftBypass":
+        if (typeof value === "boolean") this.scopedPlugin.settings.shiftBypass = value;
+        break;
+      case "excludedProperties":
+        if (typeof value === "string") {
+          this.scopedPlugin.settings.excludedProperties = value.split(",").map((part) => part.trim()).filter(Boolean);
+        } else if (Array.isArray(value)) {
+          this.scopedPlugin.settings.excludedProperties = value.filter(
+            (part) => typeof part === "string"
+          );
+        }
+        break;
+      default:
+        break;
+    }
+    await this.scopedPlugin.saveSettings();
+  }
   display() {
     const { containerEl } = this;
     containerEl.empty();
-    new import_obsidian.Setting(containerEl).setName("Bases Property Scope").setHeading();
     containerEl.createEl("p", {
       text: "Native Bases lists every property in the vault. This plugin narrows the filter and property menus to properties that belong to the active base."
     });
@@ -171,6 +225,9 @@ var DEFAULT_SETTINGS = {
 };
 var MENU_GRACE_MS = 1e3;
 var TARGET_VIEW_TTL_MS = 15e3;
+function isBaseConfig(value) {
+  return typeof value === "object" && value !== null;
+}
 var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
   constructor() {
     super(...arguments);
@@ -275,9 +332,9 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     this.registerEvent(this.app.vault.on("create", clearCaches));
     this.registerEvent(this.app.vault.on("delete", clearCaches));
     this.registerEvent(this.app.vault.on("rename", clearCaches));
-    this.registerDomEvent(document, "pointerdown", this.handlePointerDown, true);
-    this.registerDomEvent(document, "click", this.handleClick, true);
-    this.registerDomEvent(document, "keydown", this.handleKeyDown, true);
+    this.registerDomEvent(activeDocument, "pointerdown", this.handlePointerDown, true);
+    this.registerDomEvent(activeDocument, "click", this.handleClick, true);
+    this.registerDomEvent(activeDocument, "keydown", this.handleKeyDown, true);
     const onReady = () => {
       this.installHook();
       this.scheduleRefresh();
@@ -308,9 +365,13 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
   async saveSettings() {
     await this.saveData(this.settings);
   }
+  getMetadataTypeManager() {
+    var _a;
+    const app = this.app;
+    return (_a = app.metadataTypeManager) != null ? _a : null;
+  }
   getActiveBasesView() {
-    var _a, _b, _c;
-    const leaf = (_c = (_b = (_a = this.app.workspace).getMostRecentLeaf) == null ? void 0 : _b.call(_a)) != null ? _c : this.app.workspace.activeLeaf;
+    const leaf = this.app.workspace.getMostRecentLeaf();
     const view = leaf == null ? void 0 : leaf.view;
     if (!view || typeof view.getViewType !== "function") return null;
     return view.getViewType() === "bases" ? view : null;
@@ -324,11 +385,10 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     return this.getActiveBasesView();
   }
   findBasesViewForElement(target) {
-    var _a, _b, _c, _d;
-    const leaves = (_c = (_b = (_a = this.app.workspace).getLeavesOfType) == null ? void 0 : _b.call(_a, "bases")) != null ? _c : [];
-    for (const leaf of leaves) {
+    var _a;
+    for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
       const view = leaf.view;
-      if ((_d = view == null ? void 0 : view.containerEl) == null ? void 0 : _d.contains(target)) return view;
+      if ((_a = view.containerEl) == null ? void 0 : _a.contains(target)) return view;
     }
     return null;
   }
@@ -343,7 +403,7 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     }
     const controller = view.controller;
     this.activeController = controller != null ? controller : null;
-    if ((controller == null ? void 0 : controller.query) && typeof controller.query === "object") {
+    if (controller == null ? void 0 : controller.query) {
       this.activeBaseConfig = controller.query;
     }
     const controllerFile = controller == null ? void 0 : controller.currentFile;
@@ -358,7 +418,7 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
       const source = await this.app.vault.cachedRead(file);
       if (generation !== this.refreshGeneration) return;
       const config = (0, import_obsidian2.parseYaml)(source);
-      this.activeBaseConfig = config && typeof config === "object" ? config : null;
+      this.activeBaseConfig = isBaseConfig(config) ? config : null;
       if (this.activeBaseConfig) {
         this.baseConfigCache.set(file.path, this.activeBaseConfig);
       }
@@ -369,17 +429,15 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
   }
   installHook() {
     if (this.originalGetAllProperties) return;
-    const manager = this.app.metadataTypeManager;
-    if (!manager || typeof manager.getAllProperties !== "function") {
+    const manager = this.getMetadataTypeManager();
+    if (!manager) {
       console.warn("[bases-property-scope] metadataTypeManager.getAllProperties is unavailable");
       return;
     }
-    const original = manager.getAllProperties;
-    const plugin = this;
-    const wrapped = function(...args) {
-      if (plugin.unloaded) return original.apply(this, args);
-      const result = original.apply(this, args);
-      return plugin.filterAllProperties(result);
+    const original = manager.getAllProperties.bind(manager);
+    const wrapped = () => {
+      if (this.unloaded) return original();
+      return this.filterAllProperties(original());
     };
     this.metadataManager = manager;
     this.originalGetAllProperties = original;
@@ -429,15 +487,17 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     var _a;
     if (!this.getBasesViewForScope()) return false;
     if (Date.now() < this.menuActiveUntil) return true;
-    if (document.querySelector(".filter-property-select.has-focus")) return true;
-    const openPropertiesMenu = document.querySelector(".bases-toolbar-properties-menu.bases-toolbar-menu");
-    if (openPropertiesMenu && ((_a = openPropertiesMenu.isShown) == null ? void 0 : _a.call(openPropertiesMenu))) return true;
-    const propertyMenu = document.querySelector(".bases-toolbar-properties-menu");
+    if (activeDocument.querySelector(".filter-property-select.has-focus")) return true;
+    const openPropertiesMenu = activeDocument.querySelector(
+      ".bases-toolbar-properties-menu.bases-toolbar-menu"
+    );
+    if ((_a = openPropertiesMenu == null ? void 0 : openPropertiesMenu.isShown) == null ? void 0 : _a.call(openPropertiesMenu)) return true;
+    const propertyMenu = activeDocument.querySelector(".bases-toolbar-properties-menu");
     if (!propertyMenu) return false;
     if (propertyMenu.classList.contains("has-active-menu")) return true;
     if (propertyMenu.querySelector(".bases-toolbar-menu-container, .bases-toolbar-menu")) return true;
-    const active = document.activeElement;
-    return active instanceof HTMLElement && active.closest(".bases-toolbar-properties-menu") !== null;
+    const active = activeDocument.activeElement;
+    return active !== null && active.closest(".bases-toolbar-properties-menu") !== null;
   }
   getConfigForController(controller) {
     const controllerFile = controller == null ? void 0 : controller.currentFile;
@@ -445,7 +505,7 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
       const cached = this.baseConfigCache.get(controllerFile.path);
       if (cached) return cached;
     }
-    if ((controller == null ? void 0 : controller.query) && typeof controller.query === "object") {
+    if (controller == null ? void 0 : controller.query) {
       const query = controller.query;
       if (query.filters !== void 0 || query.views !== void 0 || query.properties !== void 0) {
         return query;

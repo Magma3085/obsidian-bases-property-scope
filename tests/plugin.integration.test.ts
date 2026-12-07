@@ -15,10 +15,12 @@ describe("BasesPropertyScopePlugin integration", () => {
       setTimeout: (callback: () => void, delay?: number) => setTimeout(callback, delay),
       clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     };
-    (globalThis as any).document = {
+    const documentMock = {
       querySelector: () => null,
       activeElement: null,
     };
+    (globalThis as any).document = documentMock;
+    (globalThis as any).activeDocument = documentMock;
   });
 
   it("returns only properties from the active base's folder when the property menu is open", async () => {
@@ -78,6 +80,7 @@ describe("BasesPropertyScopePlugin integration", () => {
         on: () => ({}),
       },
     } as any;
+    app.workspace.getMostRecentLeaf = () => app.workspace.activeLeaf;
 
     const plugin = new BasesPropertyScopePlugin(app, {} as any);
     await plugin.onload();
@@ -135,6 +138,7 @@ describe("BasesPropertyScopePlugin integration", () => {
         on: () => ({}),
       },
     } as any;
+    app.workspace.getMostRecentLeaf = () => app.workspace.activeLeaf;
 
     const folder = new TFolder("Games/GameA/Characters", [zzzFile]);
     app.vault.getAbstractFileByPath = (path: string) => (path === folder.path ? folder : null);
@@ -189,6 +193,7 @@ describe("BasesPropertyScopePlugin integration", () => {
         on: () => ({}),
       },
     } as any;
+    app.workspace.getMostRecentLeaf = () => app.workspace.activeLeaf;
 
     const plugin = new BasesPropertyScopePlugin(app, {} as any);
     await plugin.onload();
@@ -240,6 +245,7 @@ describe("BasesPropertyScopePlugin integration", () => {
         on: () => ({}),
       },
     } as any;
+    app.workspace.getMostRecentLeaf = () => app.workspace.activeLeaf;
 
     const plugin = new BasesPropertyScopePlugin(app, {} as any);
     await plugin.onload();

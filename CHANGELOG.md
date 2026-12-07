@@ -1,8 +1,15 @@
 # Changelog
 
+## 0.1.1
+
+- Address community plugin review findings.
+- Remove plugin name from settings heading and adopt declarative settings definitions for Obsidian settings search.
+- Replace internal `any` types with explicit internal interfaces and use `getMostRecentLeaf()` / `activeDocument`.
+- Add GitHub Actions release-asset attestation support.
+
 ## 0.1.0
 
-- Initial local build for review.
+- Initial public release.
 - Scope the Bases filter property picker and toolbar Properties menu to properties relevant to the active Base.
 - Add folder fallback, Shift-click bypass, command toggle and settings.
 - Ignore folders excluded by `not` / `!file.inFolder(...)` when building the fallback scope.

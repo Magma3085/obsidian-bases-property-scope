@@ -6,7 +6,7 @@ on:
       tag:
         description: "Release tag to build and attest (for example 0.1.0)"
         required: true
-        default: "0.1.0"
+        default: "0.1.1"
   release:
     types: [published]
 
