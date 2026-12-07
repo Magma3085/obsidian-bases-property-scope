@@ -31,8 +31,8 @@ It does not modify your notes or `.base` files. It only wraps the property metad
 
 ### Installation (manual)
 
-1. Copy this folder into `<vault>/.obsidian/plugins/bases-property-scope/`.
-2. Make sure it contains `main.js` and `manifest.json`.
+1. Create the folder `<vault>/.obsidian/plugins/bases-property-scope/`.
+2. Copy `main.js`, `manifest.json` and `styles.css` from this project into that folder. Do not copy `node_modules`.
 3. Reload Obsidian and enable **Bases Property Scope** in **Settings → Community plugins**.
 
 ### How it works
@@ -56,7 +56,7 @@ pnpm test
 pnpm build
 ```
 
-`pnpm build` produces `main.js` in the plugin root.
+`pnpm build` produces `main.js` in the plugin root. See [docs/TESTING.md](docs/TESTING.md) for the manual copy-vault check.
 
 ### License
 
