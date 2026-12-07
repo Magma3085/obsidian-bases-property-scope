@@ -38,6 +38,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
   private targetedBasesView: any = null;
   private targetedViewUntil = 0;
   private folderPropertyCache = new Map<string, Set<string>>();
+  private baseConfigCache = new Map<string, BaseConfig>();
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -62,17 +63,24 @@ export default class BasesPropertyScopePlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("file-open", this.scheduleRefresh));
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
+        if (file instanceof TFile && file.extension === "base") {
+          this.baseConfigCache.delete(file.path);
+        }
         if (this.activeBasePath && file.path === this.activeBasePath) {
           this.scheduleRefresh();
         }
       }),
     );
 
-    // Keep the folder fallback cache fresh when notes change or are moved.
+    // Keep the folder fallback and Base config caches fresh when notes move.
+    const clearCaches = (): void => {
+      this.folderPropertyCache.clear();
+      this.baseConfigCache.clear();
+    };
     this.registerEvent(this.app.metadataCache.on("changed", () => this.folderPropertyCache.clear()));
-    this.registerEvent(this.app.vault.on("create", () => this.folderPropertyCache.clear()));
-    this.registerEvent(this.app.vault.on("delete", () => this.folderPropertyCache.clear()));
-    this.registerEvent(this.app.vault.on("rename", () => this.folderPropertyCache.clear()));
+    this.registerEvent(this.app.vault.on("create", clearCaches));
+    this.registerEvent(this.app.vault.on("delete", clearCaches));
+    this.registerEvent(this.app.vault.on("rename", clearCaches));
 
     this.registerDomEvent(document, "pointerdown", this.handlePointerDown, true);
     this.registerDomEvent(document, "click", this.handleClick, true);
@@ -178,6 +186,9 @@ export default class BasesPropertyScopePlugin extends Plugin {
       if (generation !== this.refreshGeneration) return;
       const config = parseYaml(source);
       this.activeBaseConfig = config && typeof config === "object" ? (config as BaseConfig) : null;
+      if (this.activeBaseConfig) {
+        this.baseConfigCache.set(file.path, this.activeBaseConfig);
+      }
     } catch (error) {
       console.error("[bases-property-scope] Could not read base config", error);
       this.activeBaseConfig = null;
@@ -271,13 +282,23 @@ export default class BasesPropertyScopePlugin extends Plugin {
   }
 
   private getConfigForController(controller: BasesControllerLike | null): BaseConfig | null {
+    const controllerFile = controller?.currentFile;
+    if (controllerFile instanceof TFile) {
+      const cached = this.baseConfigCache.get(controllerFile.path);
+      if (cached) return cached;
+    }
+
     if (controller?.query && typeof controller.query === "object") {
       const query = controller.query as unknown as BaseConfig;
       if (query.filters !== undefined || query.views !== undefined || query.properties !== undefined) {
         return query;
       }
     }
-    return this.activeBaseConfig;
+
+    // Only use the active Base's parsed YAML for the active controller.
+    // Otherwise a split-view click could combine table B's controller with
+    // table A's config.
+    return controller === this.activeController ? this.activeBaseConfig : null;
   }
 
   private getAllowedPropertyNames(): Set<string> | null {
@@ -373,7 +394,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
 
     const trigger = target.closest(".filter-property-select, .bases-toolbar-properties-menu");
     if (!trigger) {
-      if (!target.closest(".bases-toolbar-menu, .suggestion-container")) {
+      if (!target.closest(".bases-toolbar-menu, .suggestion-container, .menu, .popover")) {
         this.menuActiveUntil = 0;
         this.bypassUntil = 0;
         this.targetedBasesView = null;

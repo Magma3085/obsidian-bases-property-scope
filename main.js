@@ -27,7 +27,7 @@ var import_obsidian2 = require("obsidian");
 // src/scope.ts
 var IGNORED_FRONTMATTER_KEYS = /* @__PURE__ */ new Set(["position"]);
 function normalizeVaultPath(path) {
-  return path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return path.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
 function collectFolderFilters(filters) {
   const folders = /* @__PURE__ */ new Set();
@@ -35,9 +35,11 @@ function collectFolderFilters(filters) {
   const visit = (value) => {
     if (value == null) return;
     if (typeof value === "string") {
-      const pattern = /(?<![!])file\.inFolder\(\s*["']([^"']+)["']\s*\)/g;
+      const pattern = /file\.inFolder\(\s*["']([^"']+)["']\s*\)/g;
       let match;
       while ((match = pattern.exec(value)) !== null) {
+        const before = value.slice(0, match.index).trimEnd();
+        if (before.endsWith("!") || /\bnot\s*$/.test(before)) continue;
         if (match[1]) folders.add(normalizeVaultPath(match[1]));
       }
       return;
@@ -58,12 +60,13 @@ function collectFolderFilters(filters) {
   return Array.from(folders);
 }
 function collectBaseFolderFilters(config) {
-  var _a;
+  var _a, _b;
   if (!config) return [];
   const filters = [];
   if (config.filters !== void 0) filters.push(config.filters);
   for (const view of (_a = config.views) != null ? _a : []) {
-    if (view.filters !== void 0) filters.push(view.filters);
+    filters.push(view.filters);
+    filters.push((_b = view.query) == null ? void 0 : _b.filters);
   }
   return collectFolderFilters(filters);
 }
@@ -186,6 +189,7 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     this.targetedBasesView = null;
     this.targetedViewUntil = 0;
     this.folderPropertyCache = /* @__PURE__ */ new Map();
+    this.baseConfigCache = /* @__PURE__ */ new Map();
     this.scheduleRefresh = () => {
       if (this.refreshTimer !== null) {
         window.clearTimeout(this.refreshTimer);
@@ -201,7 +205,7 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
       if (!(target instanceof Element)) return;
       const trigger = target.closest(".filter-property-select, .bases-toolbar-properties-menu");
       if (!trigger) {
-        if (!target.closest(".bases-toolbar-menu, .suggestion-container")) {
+        if (!target.closest(".bases-toolbar-menu, .suggestion-container, .menu, .popover")) {
           this.menuActiveUntil = 0;
           this.bypassUntil = 0;
           this.targetedBasesView = null;
@@ -255,15 +259,22 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     this.registerEvent(this.app.workspace.on("file-open", this.scheduleRefresh));
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
+        if (file instanceof import_obsidian2.TFile && file.extension === "base") {
+          this.baseConfigCache.delete(file.path);
+        }
         if (this.activeBasePath && file.path === this.activeBasePath) {
           this.scheduleRefresh();
         }
       })
     );
+    const clearCaches = () => {
+      this.folderPropertyCache.clear();
+      this.baseConfigCache.clear();
+    };
     this.registerEvent(this.app.metadataCache.on("changed", () => this.folderPropertyCache.clear()));
-    this.registerEvent(this.app.vault.on("create", () => this.folderPropertyCache.clear()));
-    this.registerEvent(this.app.vault.on("delete", () => this.folderPropertyCache.clear()));
-    this.registerEvent(this.app.vault.on("rename", () => this.folderPropertyCache.clear()));
+    this.registerEvent(this.app.vault.on("create", clearCaches));
+    this.registerEvent(this.app.vault.on("delete", clearCaches));
+    this.registerEvent(this.app.vault.on("rename", clearCaches));
     this.registerDomEvent(document, "pointerdown", this.handlePointerDown, true);
     this.registerDomEvent(document, "click", this.handleClick, true);
     this.registerDomEvent(document, "keydown", this.handleKeyDown, true);
@@ -348,6 +359,9 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
       if (generation !== this.refreshGeneration) return;
       const config = (0, import_obsidian2.parseYaml)(source);
       this.activeBaseConfig = config && typeof config === "object" ? config : null;
+      if (this.activeBaseConfig) {
+        this.baseConfigCache.set(file.path, this.activeBaseConfig);
+      }
     } catch (error) {
       console.error("[bases-property-scope] Could not read base config", error);
       this.activeBaseConfig = null;
@@ -426,13 +440,18 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
     return active instanceof HTMLElement && active.closest(".bases-toolbar-properties-menu") !== null;
   }
   getConfigForController(controller) {
+    const controllerFile = controller == null ? void 0 : controller.currentFile;
+    if (controllerFile instanceof import_obsidian2.TFile) {
+      const cached = this.baseConfigCache.get(controllerFile.path);
+      if (cached) return cached;
+    }
     if ((controller == null ? void 0 : controller.query) && typeof controller.query === "object") {
       const query = controller.query;
       if (query.filters !== void 0 || query.views !== void 0 || query.properties !== void 0) {
         return query;
       }
     }
-    return this.activeBaseConfig;
+    return controller === this.activeController ? this.activeBaseConfig : null;
   }
   getAllowedPropertyNames() {
     var _a, _b;

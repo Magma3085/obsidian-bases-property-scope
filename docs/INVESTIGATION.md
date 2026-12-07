@@ -63,3 +63,26 @@ app.metadataTypeManager.getAllProperties()
 The plugin replaces that method on the instance with a wrapper. While a Bases property menu is open, the wrapper returns a filtered object; otherwise it returns the original map untouched. `onunload` restores the original method.
 
 This is an internal API and may change in a future Obsidian release; the rest of the plugin is isolated so it can be adapted or disabled without touching vault data.
+
+## Runtime shape observed in the live app (1.15.1)
+
+`controller.query.filters` is not the raw YAML string; it is a compiled object shaped like:
+
+```json
+{
+  "conjunction": "and",
+  "filters": [
+    { "rule": { "text": "file.inFolder(\"300-game/绝区零/人物\")" } }
+  ]
+}
+```
+
+`collectFolderFilters()` deliberately walks nested object values, so it still finds the original `rule.text` string. The plugin also caches the parsed `.base` YAML by file path and uses that cached config first for a controller whose `currentFile` is known.
+
+The filter panel and its property dropdown use these DOM classes in 1.15.1:
+
+- filter panel: `.menu.bases-toolbar-menu.bases-toolbar-filter-menu`
+- property dropdown: `.suggestion-container.combobox`
+- search input: inside the `.suggestion-container`
+
+This is why the Shift-click bypass guard accepts `.bases-toolbar-menu`, `.suggestion-container`, `.menu` and `.popover`.

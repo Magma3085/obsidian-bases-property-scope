@@ -13,6 +13,7 @@ import {
 describe("normalizeVaultPath", () => {
   it("normalizes slashes and trailing separators", () => {
     expect(normalizeVaultPath("300-game\\绝区零\\人物\\")).toBe("300-game/绝区零/人物");
+    expect(normalizeVaultPath("/300-game/绝区零/人物/")).toBe("300-game/绝区零/人物");
   });
 });
 
@@ -36,9 +37,10 @@ describe("collectFolderFilters", () => {
   });
 
   it("ignores negated inFolder expressions", () => {
-    expect(collectFolderFilters(['!file.inFolder("9999-归档")', 'file.inFolder("300-game/绝区零/人物")'])).toEqual([
+    expect(collectFolderFilters(['! file.inFolder("9999-归档")', 'file.inFolder("300-game/绝区零/人物")'])).toEqual([
       "300-game/绝区零/人物",
     ]);
+    expect(collectFolderFilters(['not file.inFolder("9999-归档")'])).toEqual([]);
   });
 
   it("returns an empty array for non-folder filters", () => {
@@ -53,6 +55,23 @@ describe("collectBaseFolderFilters", () => {
       views: [{ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }],
     };
     expect(collectBaseFolderFilters(config)).toEqual(["300-game/绝区零/人物"]);
+  });
+
+  it("finds rule text in the compiled query shape returned by Bases", () => {
+    const config = {
+      filters: {
+        conjunction: "and",
+        filters: [{ rule: { text: 'file.inFolder("300-game/绝区零/人物")' } }],
+      },
+    };
+    expect(collectBaseFolderFilters(config as any)).toEqual(["300-game/绝区零/人物"]);
+  });
+
+  it("finds folder filters in the runtime view.query shape", () => {
+    const config = {
+      views: [{ query: { filters: { filters: [{ rule: { text: 'file.inFolder("300-game/绝区零/人物")' } }] } } }],
+    };
+    expect(collectBaseFolderFilters(config as any)).toEqual(["300-game/绝区零/人物"]);
   });
 });
 

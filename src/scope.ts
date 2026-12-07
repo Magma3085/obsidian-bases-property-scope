@@ -4,7 +4,7 @@ export const IGNORED_FRONTMATTER_KEYS = new Set(["position"]);
 
 /** Normalize a vault path so folder comparisons are stable on every platform. */
 export function normalizeVaultPath(path: string): string {
-  return path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return path.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 }
 
 /** True when `filePath` is inside `folder` (or is the folder itself). */
@@ -28,9 +28,11 @@ export function collectFolderFilters(filters: unknown): string[] {
   const visit = (value: unknown): void => {
     if (value == null) return;
     if (typeof value === "string") {
-      const pattern = /(?<![!])file\.inFolder\(\s*["']([^"']+)["']\s*\)/g;
+      const pattern = /file\.inFolder\(\s*["']([^"']+)["']\s*\)/g;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(value)) !== null) {
+        const before = value.slice(0, match.index).trimEnd();
+        if (before.endsWith("!") || /\bnot\s*$/.test(before)) continue;
         if (match[1]) folders.add(normalizeVaultPath(match[1]));
       }
       return;
@@ -58,7 +60,10 @@ export function collectBaseFolderFilters(config: BaseConfig | null | undefined):
   const filters: unknown[] = [];
   if (config.filters !== undefined) filters.push(config.filters);
   for (const view of config.views ?? []) {
-    if (view.filters !== undefined) filters.push(view.filters);
+    // The runtime view object carries its query (and therefore its filters)
+    // under `view.query`; the YAML shape carries them under `view.filters`.
+    filters.push(view.filters);
+    filters.push((view as { query?: { filters?: unknown } }).query?.filters);
   }
   return collectFolderFilters(filters);
 }
