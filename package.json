@@ -1,0 +1,25 @@
+{
+  "name": "obsidian-bases-property-scope",
+  "version": "0.1.0",
+  "description": "Scope Obsidian Bases property pickers to the properties that belong to the active base.",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "test": "vitest run"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "bases"
+  ],
+  "author": "Magma3085",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.0",
+    "obsidian": "^1.10.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

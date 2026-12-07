@@ -1,0 +1,10 @@
+{
+  "id": "bases-property-scope",
+  "name": "Bases Property Scope",
+  "version": "0.1.0",
+  "minAppVersion": "1.10.0",
+  "description": "Limits Bases filter and property menus to properties that exist in the active base's files.",
+  "author": "Magma3085",
+  "authorUrl": "https://github.com/Magma3085",
+  "isDesktopOnly": false
+}
