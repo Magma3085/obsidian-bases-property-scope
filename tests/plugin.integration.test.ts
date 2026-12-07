@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import BasesPropertyScopePlugin from "../src/main";
-import { TFile } from "./obsidian-mock";
+import { TFile, TFolder } from "./obsidian-mock";
 
 function makeFile(path: string, frontmatter: Record<string, unknown>): TFile & { frontmatter: Record<string, unknown> } {
   const file = new TFile(path) as TFile & { frontmatter: Record<string, unknown> };
@@ -13,6 +13,7 @@ describe("BasesPropertyScopePlugin integration", () => {
     // The plugin references document/window in the Obsidian runtime.
     (globalThis as any).window = {
       setTimeout: (callback: () => void, delay?: number) => setTimeout(callback, delay),
+      clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     };
     (globalThis as any).document = {
       querySelector: () => null,
@@ -63,9 +64,11 @@ describe("BasesPropertyScopePlugin integration", () => {
         getAllProperties: () => allProperties,
       },
       metadataCache: {
+        on: () => ({}),
         getFileCache: (file: any) => ({ frontmatter: file.frontmatter }),
       },
       vault: {
+        getAbstractFileByPath: () => null,
         cachedRead: async () =>
           JSON.stringify({
             filters: { and: ['file.inFolder("300-game/绝区零/人物")'] },
@@ -121,15 +124,20 @@ describe("BasesPropertyScopePlugin integration", () => {
         }),
       },
       metadataCache: {
+        on: () => ({}),
         getFileCache: (file: any) => ({ frontmatter: file.frontmatter }),
       },
       vault: {
+        getAbstractFileByPath: () => null,
         cachedRead: async () =>
           JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
         getMarkdownFiles: () => [zzzFile],
         on: () => ({}),
       },
     } as any;
+
+    const folder = new TFolder("300-game/绝区零/人物", [zzzFile]);
+    app.vault.getAbstractFileByPath = (path: string) => (path === folder.path ? folder : null);
 
     const plugin = new BasesPropertyScopePlugin(app, {} as any);
     await plugin.onload();
@@ -171,9 +179,11 @@ describe("BasesPropertyScopePlugin integration", () => {
         }),
       },
       metadataCache: {
+        on: () => ({}),
         getFileCache: (file: any) => ({ frontmatter: file.frontmatter }),
       },
       vault: {
+        getAbstractFileByPath: () => null,
         cachedRead: async () => JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
         getMarkdownFiles: () => [zzzFile],
         on: () => ({}),
@@ -188,6 +198,57 @@ describe("BasesPropertyScopePlugin integration", () => {
 
     const result = app.metadataTypeManager.getAllProperties() as Record<string, unknown>;
     expect(Object.keys(result)).toEqual(["属性"]);
+
+    plugin.onunload();
+  });
+
+  it("does not fall back to the full vault list when exclusions remove every scoped property", async () => {
+    const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
+    const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", { tags: ["game/绝区零"] });
+
+    const app = {
+      workspace: {
+        activeLeaf: {
+          view: {
+            getViewType: () => "bases",
+            controller: {
+              currentFile: baseFile,
+              results: new Map([[zzzFile, {}]]),
+              relevantProperties: new Set(["tags"]),
+              getProperties: () => ["note.tags"],
+            },
+          },
+        },
+        on: () => ({}),
+        onLayoutReady: (callback: () => void) => callback(),
+        getActiveFile: () => baseFile,
+      },
+      metadataTypeManager: {
+        getAllProperties: () => ({
+          tags: { name: "tags", widget: "tags" },
+          组织: { name: "组织", widget: "text" },
+        }),
+      },
+      metadataCache: {
+        on: () => ({}),
+        getFileCache: (file: any) => ({ frontmatter: file.frontmatter }),
+      },
+      vault: {
+        getAbstractFileByPath: () => null,
+        cachedRead: async () => JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
+        getMarkdownFiles: () => [zzzFile],
+        on: () => ({}),
+      },
+    } as any;
+
+    const plugin = new BasesPropertyScopePlugin(app, {} as any);
+    await plugin.onload();
+    plugin.settings.excludedProperties = ["note.tags"];
+    await (plugin as any).refreshActiveBase();
+    (plugin as any).menuActiveUntil = Date.now() + 10_000;
+
+    const result = app.metadataTypeManager.getAllProperties() as Record<string, unknown>;
+    expect(Object.keys(result)).toEqual([]);
 
     plugin.onunload();
   });

@@ -51,6 +51,16 @@ export class TFile {
   }
 }
 
+export class TFolder {
+  path: string;
+  children: any[];
+
+  constructor(path: string, children: any[] = []) {
+    this.path = path;
+    this.children = children;
+  }
+}
+
 export class PluginSettingTab {
   app: any;
   plugin: any;

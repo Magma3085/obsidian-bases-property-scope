@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  collectBaseFolderFilters,
   collectConfigPropertyNames,
   collectFolderFilters,
   collectFrontmatterKeys,
@@ -24,18 +25,34 @@ describe("isPathInFolder", () => {
 });
 
 describe("collectFolderFilters", () => {
-  it("finds nested inFolder filters in and/or branches", () => {
+  it("ignores folders excluded by a not branch", () => {
     const filters = {
       and: [
         { or: ['file.inFolder("300-game/绝区零/人物")', 'file.hasTag("game/zzz")'] },
         { not: ['file.inFolder("9999-归档")'] },
       ],
     };
-    expect(collectFolderFilters(filters)).toEqual(["300-game/绝区零/人物", "9999-归档"]);
+    expect(collectFolderFilters(filters)).toEqual(["300-game/绝区零/人物"]);
+  });
+
+  it("ignores negated inFolder expressions", () => {
+    expect(collectFolderFilters(['!file.inFolder("9999-归档")', 'file.inFolder("300-game/绝区零/人物")'])).toEqual([
+      "300-game/绝区零/人物",
+    ]);
   });
 
   it("returns an empty array for non-folder filters", () => {
     expect(collectFolderFilters({ and: ['file.hasTag("game/zzz")'] })).toEqual([]);
+  });
+});
+
+describe("collectBaseFolderFilters", () => {
+  it("includes folder filters declared on individual views", () => {
+    const config = {
+      filters: { and: ['file.hasTag("game/zzz")'] },
+      views: [{ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }],
+    };
+    expect(collectBaseFolderFilters(config)).toEqual(["300-game/绝区零/人物"]);
   });
 });
 

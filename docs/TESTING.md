@@ -8,10 +8,10 @@ pnpm test
 pnpm build
 ```
 
-The current suite has 12 passing tests:
+The current suite has 15 passing tests:
 
-- `tests/scope.test.ts`: folder-filter parsing, property-prefix handling, config property collection, frontmatter filtering.
-- `tests/plugin.integration.test.ts`: mocked Obsidian app exercises the `getAllProperties` hook, folder fallback, and excluded properties.
+- `tests/scope.test.ts` (11 tests): folder-filter parsing (including `not` branches), property-prefix handling, config property collection, frontmatter filtering.
+- `tests/plugin.integration.test.ts` (4 tests): mocked Obsidian app exercises the `getAllProperties` hook, folder fallback, and excluded properties.
 
 An additional read-only smoke check against the live Obsidian 1.15.1 app confirmed:
 

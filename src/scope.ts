@@ -18,6 +18,8 @@ export function isPathInFolder(filePath: string, folder: string): boolean {
 /**
  * Recursively collect `file.inFolder("...")` arguments from a parsed Base
  * `filters` value. Supports strings, arrays and nested and/or/not objects.
+ * Branches under `not` (and `!file.inFolder(...)` expressions) are excluded
+ * folders, so they must not contribute to the whitelist.
  */
 export function collectFolderFilters(filters: unknown): string[] {
   const folders = new Set<string>();
@@ -26,7 +28,7 @@ export function collectFolderFilters(filters: unknown): string[] {
   const visit = (value: unknown): void => {
     if (value == null) return;
     if (typeof value === "string") {
-      const pattern = /file\.inFolder\(\s*["']([^"']+)["']\s*\)/g;
+      const pattern = /(?<![!])file\.inFolder\(\s*["']([^"']+)["']\s*\)/g;
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(value)) !== null) {
         if (match[1]) folders.add(normalizeVaultPath(match[1]));
@@ -40,11 +42,25 @@ export function collectFolderFilters(filters: unknown): string[] {
       value.forEach(visit);
       return;
     }
-    Object.values(value as Record<string, unknown>).forEach(visit);
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (key.toLowerCase() === "not") continue;
+      visit(child);
+    }
   };
 
   visit(filters);
   return Array.from(folders);
+}
+
+/** Collect folder filters from both the Base-level and view-level filters. */
+export function collectBaseFolderFilters(config: BaseConfig | null | undefined): string[] {
+  if (!config) return [];
+  const filters: unknown[] = [];
+  if (config.filters !== undefined) filters.push(config.filters);
+  for (const view of config.views ?? []) {
+    if (view.filters !== undefined) filters.push(view.filters);
+  }
+  return collectFolderFilters(filters);
 }
 
 /**

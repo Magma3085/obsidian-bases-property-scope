@@ -13,7 +13,7 @@ export class BasesPropertyScopeSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Bases Property Scope" });
+    new Setting(containerEl).setName("Bases Property Scope").setHeading();
     containerEl.createEl("p", {
       text: "Native Bases lists every property in the vault. This plugin narrows the filter and property menus to properties that belong to the active base.",
     });
