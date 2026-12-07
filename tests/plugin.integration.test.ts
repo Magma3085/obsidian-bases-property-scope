@@ -22,25 +22,25 @@ describe("BasesPropertyScopePlugin integration", () => {
   });
 
   it("returns only properties from the active base's folder when the property menu is open", async () => {
-    const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
-    const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", {
-      属性: "冰",
-      特性: "强攻",
+    const baseFile = new TFile("Games/GameA/Characters.base");
+    const zzzFile = makeFile("Games/GameA/Characters/Alice.md", {
+      element: "Ice",
+      role: "Attacker",
       updated: "2026-12-04",
     });
-    const genshinFile = makeFile("300-game/原神/人物/胡桃.md", {
-      元素: "火",
-      组织: "往生堂",
-      体系: "蒸发",
+    const genshinFile = makeFile("Games/GameB/Characters/Bob.md", {
+      element: "Fire",
+      organization: "Example Org",
+      system: "Example System",
     });
 
     const allProperties = {
-      属性: { name: "属性", widget: "text" },
-      特性: { name: "特性", widget: "text" },
+      element: { name: "element", widget: "text" },
+      role: { name: "role", widget: "text" },
       updated: { name: "updated", widget: "date" },
-      组织: { name: "组织", widget: "text" },
-      体系: { name: "体系", widget: "text" },
-      命途: { name: "命途", widget: "text" },
+      organization: { name: "organization", widget: "text" },
+      system: { name: "system", widget: "text" },
+      path: { name: "path", widget: "text" },
     };
 
     const app = {
@@ -51,8 +51,8 @@ describe("BasesPropertyScopePlugin integration", () => {
             controller: {
               currentFile: baseFile,
               results: new Map([[zzzFile, {}]]),
-              relevantProperties: new Set(["属性", "特性", "updated"]),
-              getProperties: () => ["file.name", "note.属性", "note.特性", "note.updated"],
+              relevantProperties: new Set(["element", "role", "updated"]),
+              getProperties: () => ["file.name", "note.element", "note.role", "note.updated"],
             },
           },
         },
@@ -71,8 +71,8 @@ describe("BasesPropertyScopePlugin integration", () => {
         getAbstractFileByPath: () => null,
         cachedRead: async () =>
           JSON.stringify({
-            filters: { and: ['file.inFolder("300-game/绝区零/人物")'] },
-            views: [{ order: ["属性", "特性", "updated"] }],
+            filters: { and: ['file.inFolder("Games/GameA/Characters")'] },
+            views: [{ order: ["element", "role", "updated"] }],
           }),
         getMarkdownFiles: () => [zzzFile, genshinFile],
         on: () => ({}),
@@ -85,18 +85,18 @@ describe("BasesPropertyScopePlugin integration", () => {
     (plugin as any).menuActiveUntil = Date.now() + 10_000;
 
     const result = app.metadataTypeManager.getAllProperties() as Record<string, { name: string }>;
-    expect(Object.keys(result).sort()).toEqual(["updated", "属性", "特性"].sort());
-    expect(result["组织"]).toBeUndefined();
-    expect(result["命途"]).toBeUndefined();
+    expect(Object.keys(result).sort()).toEqual(["updated", "element", "role"].sort());
+    expect(result["organization"]).toBeUndefined();
+    expect(result["path"]).toBeUndefined();
 
     plugin.onunload();
   });
 
   it("uses folder fallback when the view result set is empty", async () => {
-    const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
-    const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", {
-      属性: "冰",
-      等级: 60,
+    const baseFile = new TFile("Games/GameA/Characters.base");
+    const zzzFile = makeFile("Games/GameA/Characters/Alice.md", {
+      element: "Ice",
+      level: 60,
     });
 
     const app = {
@@ -118,9 +118,9 @@ describe("BasesPropertyScopePlugin integration", () => {
       },
       metadataTypeManager: {
         getAllProperties: () => ({
-          属性: { name: "属性", widget: "text" },
-          等级: { name: "等级", widget: "number" },
-          组织: { name: "组织", widget: "text" },
+          element: { name: "element", widget: "text" },
+          level: { name: "level", widget: "number" },
+          organization: { name: "organization", widget: "text" },
         }),
       },
       metadataCache: {
@@ -130,13 +130,13 @@ describe("BasesPropertyScopePlugin integration", () => {
       vault: {
         getAbstractFileByPath: () => null,
         cachedRead: async () =>
-          JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
+          JSON.stringify({ filters: { and: ['file.inFolder("Games/GameA/Characters")'] } }),
         getMarkdownFiles: () => [zzzFile],
         on: () => ({}),
       },
     } as any;
 
-    const folder = new TFolder("300-game/绝区零/人物", [zzzFile]);
+    const folder = new TFolder("Games/GameA/Characters", [zzzFile]);
     app.vault.getAbstractFileByPath = (path: string) => (path === folder.path ? folder : null);
 
     const plugin = new BasesPropertyScopePlugin(app, {} as any);
@@ -145,15 +145,15 @@ describe("BasesPropertyScopePlugin integration", () => {
     (plugin as any).menuActiveUntil = Date.now() + 10_000;
 
     const result = app.metadataTypeManager.getAllProperties() as Record<string, unknown>;
-    expect(Object.keys(result).sort()).toEqual(["属性", "等级"].sort());
-    expect(result["组织"]).toBeUndefined();
+    expect(Object.keys(result).sort()).toEqual(["element", "level"].sort());
+    expect(result["organization"]).toBeUndefined();
 
     plugin.onunload();
   });
 
   it("respects excluded property names", async () => {
-    const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
-    const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", { 属性: "冰", tags: ["game/绝区零"] });
+    const baseFile = new TFile("Games/GameA/Characters.base");
+    const zzzFile = makeFile("Games/GameA/Characters/Alice.md", { element: "Ice", tags: ["game/example"] });
 
     const app = {
       workspace: {
@@ -163,8 +163,8 @@ describe("BasesPropertyScopePlugin integration", () => {
             controller: {
               currentFile: baseFile,
               results: new Map([[zzzFile, {}]]),
-              relevantProperties: new Set(["属性", "tags"]),
-              getProperties: () => ["note.属性", "note.tags"],
+              relevantProperties: new Set(["element", "tags"]),
+              getProperties: () => ["note.element", "note.tags"],
             },
           },
         },
@@ -174,7 +174,7 @@ describe("BasesPropertyScopePlugin integration", () => {
       },
       metadataTypeManager: {
         getAllProperties: () => ({
-          属性: { name: "属性", widget: "text" },
+          element: { name: "element", widget: "text" },
           tags: { name: "tags", widget: "tags" },
         }),
       },
@@ -184,7 +184,7 @@ describe("BasesPropertyScopePlugin integration", () => {
       },
       vault: {
         getAbstractFileByPath: () => null,
-        cachedRead: async () => JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
+        cachedRead: async () => JSON.stringify({ filters: { and: ['file.inFolder("Games/GameA/Characters")'] } }),
         getMarkdownFiles: () => [zzzFile],
         on: () => ({}),
       },
@@ -197,14 +197,14 @@ describe("BasesPropertyScopePlugin integration", () => {
     (plugin as any).menuActiveUntil = Date.now() + 10_000;
 
     const result = app.metadataTypeManager.getAllProperties() as Record<string, unknown>;
-    expect(Object.keys(result)).toEqual(["属性"]);
+    expect(Object.keys(result)).toEqual(["element"]);
 
     plugin.onunload();
   });
 
   it("does not fall back to the full vault list when exclusions remove every scoped property", async () => {
-    const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
-    const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", { tags: ["game/绝区零"] });
+    const baseFile = new TFile("Games/GameA/Characters.base");
+    const zzzFile = makeFile("Games/GameA/Characters/Alice.md", { tags: ["game/example"] });
 
     const app = {
       workspace: {
@@ -226,7 +226,7 @@ describe("BasesPropertyScopePlugin integration", () => {
       metadataTypeManager: {
         getAllProperties: () => ({
           tags: { name: "tags", widget: "tags" },
-          组织: { name: "组织", widget: "text" },
+          organization: { name: "organization", widget: "text" },
         }),
       },
       metadataCache: {
@@ -235,7 +235,7 @@ describe("BasesPropertyScopePlugin integration", () => {
       },
       vault: {
         getAbstractFileByPath: () => null,
-        cachedRead: async () => JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
+        cachedRead: async () => JSON.stringify({ filters: { and: ['file.inFolder("Games/GameA/Characters")'] } }),
         getMarkdownFiles: () => [zzzFile],
         on: () => ({}),
       },

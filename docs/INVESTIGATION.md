@@ -72,7 +72,7 @@ This is an internal API and may change in a future Obsidian release; the rest of
 {
   "conjunction": "and",
   "filters": [
-    { "rule": { "text": "file.inFolder(\"300-game/绝区零/人物\")" } }
+    { "rule": { "text": "file.inFolder(\"Games/GameA/Characters\")" } }
   ]
 }
 ```

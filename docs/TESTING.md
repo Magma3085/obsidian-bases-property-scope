@@ -15,19 +15,19 @@ The current suite has 17 passing tests:
 
 An additional read-only smoke check against the live Obsidian 1.15.1 app confirmed:
 
-- `300-game/绝区零/绝区零人物筛选.base` opens with `viewType: "bases"`.
-- `view.controller.results.size` is `33`.
-- `view.controller.relevantProperties` contains `tags`, `类型`, `角色`, `等级`, `属性`, `特性`, `updated`, `重写状态` and `定位`.
-- The vault-wide registry still contains `组织`, `体系` and `命途`, which is the problem this plugin scopes away.
+- `Games/GameA/Characters.base` opens with `viewType: "bases"`.
+- `view.controller.results.size` matches the number of notes in the test Base.
+- `view.controller.relevantProperties` contains `tags`, `type`, `name`, `level`, `element`, `role`, `updated`, `status` and `position`.
+- The vault-wide registry still contains `organization`, `system` and `path`, which is the problem this plugin scopes away.
 
 ## Manual check in a copy vault
 
 Use a copy of the vault first; do not test against the only copy of your notes.
 
 1. Copy `main.js`, `manifest.json` and `styles.css` into `<copy-vault>/.obsidian/plugins/bases-property-scope/`.
-2. Enable the plugin and open `300-game/绝区零/绝区零人物筛选.base`.
-3. Click the **筛选** button and open the property dropdown. Expected properties include things such as `类型`, `角色`, `等级`, `属性`, `特性`, `updated` and `重写状态`; `组织`, `体系` and `命途` should not be listed.
-4. Click the **属性** toolbar button. The optional-property list should follow the same scope.
+2. Enable the plugin and open `Games/GameA/Characters.base`.
+3. Click the **Filter** button and open the property dropdown. Expected properties include things such as `type`, `name`, `level`, `element`, `role`, `updated` and `status`; `organization`, `system` and `path` should not be listed.
+4. Click the **Properties** toolbar button. The optional-property list should follow the same scope.
 5. Hold `Shift` and click either button. The full vault-wide property list should appear for five seconds.
 6. Disable the plugin and repeat step 3. The full vault-wide list should return.
 
