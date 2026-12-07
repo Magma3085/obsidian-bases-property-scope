@@ -89,6 +89,60 @@ describe("BasesPropertyScopePlugin integration", () => {
     plugin.onunload();
   });
 
+  it("uses folder fallback when the view result set is empty", async () => {
+    const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
+    const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", {
+      属性: "冰",
+      等级: 60,
+    });
+
+    const app = {
+      workspace: {
+        activeLeaf: {
+          view: {
+            getViewType: () => "bases",
+            controller: {
+              currentFile: baseFile,
+              results: new Map(),
+              relevantProperties: new Set(),
+              getProperties: () => [],
+            },
+          },
+        },
+        on: () => ({}),
+        onLayoutReady: (callback: () => void) => callback(),
+        getActiveFile: () => baseFile,
+      },
+      metadataTypeManager: {
+        getAllProperties: () => ({
+          属性: { name: "属性", widget: "text" },
+          等级: { name: "等级", widget: "number" },
+          组织: { name: "组织", widget: "text" },
+        }),
+      },
+      metadataCache: {
+        getFileCache: (file: any) => ({ frontmatter: file.frontmatter }),
+      },
+      vault: {
+        cachedRead: async () =>
+          JSON.stringify({ filters: { and: ['file.inFolder("300-game/绝区零/人物")'] } }),
+        getMarkdownFiles: () => [zzzFile],
+        on: () => ({}),
+      },
+    } as any;
+
+    const plugin = new BasesPropertyScopePlugin(app, {} as any);
+    await plugin.onload();
+    await (plugin as any).refreshActiveBase();
+    (plugin as any).menuActiveUntil = Date.now() + 10_000;
+
+    const result = app.metadataTypeManager.getAllProperties() as Record<string, unknown>;
+    expect(Object.keys(result).sort()).toEqual(["属性", "等级"].sort());
+    expect(result["组织"]).toBeUndefined();
+
+    plugin.onunload();
+  });
+
   it("respects excluded property names", async () => {
     const baseFile = new TFile("300-game/绝区零/绝区零人物筛选.base");
     const zzzFile = makeFile("300-game/绝区零/人物/艾莲.md", { 属性: "冰", tags: ["game/绝区零"] });

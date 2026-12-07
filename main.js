@@ -189,6 +189,13 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
       }
       this.menuActiveUntil = Date.now() + 1e4;
     };
+    this.handleClick = (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(".filter-property-select, .bases-toolbar-properties-menu")) {
+        this.menuActiveUntil = Date.now() + 1e4;
+      }
+    };
   }
   async onload() {
     await this.loadSettings();
@@ -215,10 +222,16 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
       })
     );
     this.registerDomEvent(document, "pointerdown", this.handlePointerDown, true);
-    this.app.workspace.onLayoutReady(() => {
+    this.registerDomEvent(document, "click", this.handleClick, true);
+    const onReady = () => {
       this.installHook();
       this.scheduleRefresh();
-    });
+    };
+    if (this.app.workspace.layoutReady) {
+      onReady();
+    } else {
+      this.app.workspace.onLayoutReady(onReady);
+    }
   }
   onunload() {
     this.restoreHook();
@@ -319,6 +332,7 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
   }
   filterAllProperties(allProperties) {
     if (!this.settings.enabled) return allProperties;
+    if (!allProperties || typeof allProperties !== "object") return allProperties;
     if (Date.now() < this.bypassUntil) return allProperties;
     if (!this.isPropertyMenuContext()) return allProperties;
     const allowed = this.getAllowedPropertyNames();
@@ -361,9 +375,13 @@ var BasesPropertyScopePlugin = class extends import_obsidian2.Plugin {
         }
       }
       if (typeof controller.getProperties === "function") {
-        for (const propertyId of controller.getProperties()) {
-          const name = stripPropertyPrefix(propertyId);
-          if (name) allowed.add(name.toLowerCase());
+        try {
+          for (const propertyId of controller.getProperties()) {
+            const name = stripPropertyPrefix(propertyId);
+            if (name) allowed.add(name.toLowerCase());
+          }
+        } catch (error) {
+          console.debug("[bases-property-scope] controller.getProperties unavailable", error);
         }
       }
     }

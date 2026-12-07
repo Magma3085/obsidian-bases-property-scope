@@ -62,11 +62,17 @@ export default class BasesPropertyScopePlugin extends Plugin {
     );
 
     this.registerDomEvent(document, "pointerdown", this.handlePointerDown, true);
+    this.registerDomEvent(document, "click", this.handleClick, true);
 
-    this.app.workspace.onLayoutReady(() => {
+    const onReady = (): void => {
       this.installHook();
       this.scheduleRefresh();
-    });
+    };
+    if (this.app.workspace.layoutReady) {
+      onReady();
+    } else {
+      this.app.workspace.onLayoutReady(onReady);
+    }
   }
 
   onunload(): void {
@@ -189,6 +195,7 @@ export default class BasesPropertyScopePlugin extends Plugin {
 
   private filterAllProperties(allProperties: Record<string, unknown>): Record<string, unknown> {
     if (!this.settings.enabled) return allProperties;
+    if (!allProperties || typeof allProperties !== "object") return allProperties;
     if (Date.now() < this.bypassUntil) return allProperties;
     if (!this.isPropertyMenuContext()) return allProperties;
 
@@ -289,5 +296,13 @@ export default class BasesPropertyScopePlugin extends Plugin {
     }
 
     this.menuActiveUntil = Date.now() + 10000;
+  };
+
+  private handleClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".filter-property-select, .bases-toolbar-properties-menu")) {
+      this.menuActiveUntil = Date.now() + 10000;
+    }
   };
 }
